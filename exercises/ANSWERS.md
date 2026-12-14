@@ -29,7 +29,14 @@ Mã sinh viên: 2A202603680
 1. Hit rate hoà vốn là **20.8%** với TTL 5 phút và **51.3%** với TTL 1 giờ (Sonnet 5.5). Trả thêm cho TTL 1 giờ khi khoảng cách giữa các request dùng chung prefix thường dài hơn 5 phút nhưng ngắn hơn 1 giờ (traffic thưa hoặc theo đợt), sao cho TTL 1 giờ nâng được hit rate đủ để bù giá ghi 2× thay vì 1.25×. Nếu request đến dày hơn 5 phút một lần thì TTL 5 phút là đủ.
 2. Prefix cache khớp từ đầu prompt. Order ID khác nhau ở mỗi đơn, nên đặt nó lên đầu làm toàn bộ phần system, policy và tools phía sau không còn khớp. Mỗi đơn mới đều là miss và phải ghi cache với write premium, chỉ hit khi đúng order ID đó lặp lại. Mô phỏng 10 request cho 2 hit (20%, dưới mức hoà vốn 20.8%), so với 9 hit khi đặt prefix ổn định trước. Trong production, order ID hiếm khi lặp nên hit rate gần 0.
 3. Sau khi cache (hit 80%), output tốn $0.0050 trên $0.01004, tức khoảng **50%** cost của request. Đòn bẩy tiếp theo là giảm output: yêu cầu trả lời ngắn gọn, đặt `max_tokens`, dùng output có cấu trúc, giảm reasoning khi không cần, và route câu đơn giản sang model rẻ hơn.
-4. (tuỳ chọn) Không thực hiện thí nghiệm llama.cpp.
+4. (tuỳ chọn) Đo bằng llama.cpp b13171 (bản CPU, Ryzen 5 5600H, 6 luồng), model SmolLM2-360M-Instruct Q4_K_M, prompt khoảng 6,057 token (system, policy, tools thu nhỏ cho vừa context 8,192), 10 mã đơn giống `caching.py`, chạy 2 lượt mỗi layout và đảo thứ tự giữa hai lượt. Số liệu dưới đây bỏ request đầu (cache trống):
+
+   | Layout | Token đọc từ cache | Token phải xử lý (trung vị) | TTFT trung vị | TTFT trung bình |
+   |---|---:|---:|---:|---:|
+   | Prefix ổn định trước | 99.2% | 46 | 0.90 s | 0.91 s |
+   | Order ID lên đầu | 22.3% | 6,049 | 26.8 s | 22.5 s |
+
+   TTFT trung vị chênh khoảng **30 lần**. Ở layout order ID lên đầu, chỉ khi mã đơn lặp lại (A1, B2) mới hit (TTFT 0.11–0.17 s); các mã mới phải xử lý lại gần như toàn bộ prompt (24–34 s). Kết quả khớp với mô phỏng (9/10 so với 2/10 hit). Số giây tuyệt đối chỉ đúng cho máy và model này, và llama.cpp không tính tiền nên không đo được write premium.
 
 ## Bài 5 · Semantic-cache trap
 
